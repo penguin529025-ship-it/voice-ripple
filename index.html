@@ -1,0 +1,336 @@
+/<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>圈內人：可視聲響 | 聲音採集</title>
+  
+  <!-- 引入 p5.js 核心庫與聲音擴充庫 -->
+  <script src="https://cloudflare.com"></script>
+  <script src="https://cloudflare.com"></script>
+  
+  <style>
+    /* ==========================================
+       基礎網頁排版設定
+       ========================================== */
+    :root {
+      --bg-color: #0a0f1e;       
+      --primary-neon: #00ffe6;   
+      --text-light: #ffffff;
+      --text-muted: #8fa0ba;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text-light);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden; 
+    }
+
+    header {
+      padding: 25px 20px 10px;
+      text-align: center;
+    }
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      margin-bottom: 5px;
+      background: linear-gradient(45deg, #fff, var(--primary-neon));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    p.subtitle {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+    }
+
+    #canvas-container {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      width: 100%;
+    }
+
+    .controls-container {
+      padding: 20px 20px 40px; 
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 15px;
+    }
+
+    /* ==========================================
+       高級霓虹未來感按鈕特效區（修正：放進 style 中）
+       ========================================== */
+    .btn-record {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 2px solid #00ffe6; 
+      background: rgba(0, 255, 230, 0.03);
+      position: relative;
+      cursor: pointer;
+      outline: none;
+      box-shadow: 
+        0 0 10px rgba(0, 255, 230, 0.3),
+        inset 0 0 8px rgba(0, 255, 230, 0.2);
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .btn-record::after {
+      content: '';
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ff3b30;
+      box-shadow: 0 0 12px rgba(255, 59, 48, 0.6); 
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .btn-record.recording {
+      border-color: #ff3b30;
+      background: rgba(255, 59, 48, 0.05);
+      animation: neonPulse 1.8s infinite alternate ease-in-out;
+    }
+
+    .btn-record.recording::after {
+      border-radius: 4px; 
+      width: 18px;
+      height: 18px;
+      background: #fff; 
+      box-shadow: 0 0 15px #fff;
+    }
+
+    .btn-save {
+      background: rgba(0, 255, 230, 0.06);
+      border: 1px solid rgba(0, 255, 230, 0.5);
+      color: #00ffe6;
+      padding: 14px 32px;
+      border-radius: 30px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      display: none; 
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      backdrop-filter: blur(5px); 
+      -webkit-backdrop-filter: blur(5px);
+      box-shadow: 
+        0 4px 15px rgba(0, 0, 0, 0.4),
+        0 0 20px rgba(0, 255, 230, 0.1);
+      transition: all 0.3s ease;
+    }
+
+    .btn-save:active {
+      transform: scale(0.96);
+      background: rgba(0, 255, 230, 0.15);
+      box-shadow: 0 0 25px rgba(0, 255, 230, 0.4);
+    }
+
+    #save-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(10, 15, 30, 0.95);
+      z-index: 999;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    #generated-image {
+      max-width: 85%;
+      max-height: 60vh;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.2);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .overlay-tip {
+      margin-top: 20px;
+      font-size: 0.95rem;
+      color: var(--primary-neon);
+      text-align: center;
+    }
+    .btn-close-overlay {
+      margin-top: 25px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      text-decoration: underline;
+    }
+
+    @keyframes neonPulse {
+      0% {
+        box-shadow: 
+          0 0 10px rgba(255, 59, 48, 0.4),
+          0 0 20px rgba(255, 59, 48, 0.2),
+          inset 0 0 8px rgba(255, 59, 48, 0.2);
+      }
+      100% {
+        box-shadow: 
+          0 0 18px rgba(255, 59, 48, 0.8),
+          0 0 35px rgba(255, 59, 48, 0.4),
+          inset 0 0 12px rgba(255, 59, 48, 0.4);
+        transform: scale(1.04); 
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>圈內人：可視聲響</h1>
+    <p class="subtitle">Inside the Circle: Visualized Sound</p>
+  </header>
+
+  <main id="canvas-container"></main>
+
+  <footer class="controls-container">
+    <button id="record-trigger" class="btn-record" aria-label="開始錄音"></button>
+    <button id="save-trigger" class="btn-save">生成專屬聲紋影像</button>
+  </footer>
+
+  <div id="save-overlay">
+    <img id="generated-image" src="" alt="您的專屬聲紋">
+    <p class="overlay-tip">💡 長按上方圖片即可儲存至手機相簿</p>
+    <button class="btn-close-overlay" onclick="closeOverlay()">返回重新錄音</button>
+  </div>
+
+  <!-- ==========================================
+     JavaScript 核心邏輯區（修正：放進 script 中）
+     ========================================== -->
+  <script>
+    let mic, fft;
+    let isRecording = false;
+    let ripples = []; 
+
+    function setup() {
+      let container = document.getElementById('canvas-container');
+      // 自動根據容器大小建立畫布
+      let cnv = createCanvas(container.clientWidth, container.clientHeight);
+      cnv.parent('canvas-container');
+      
+      mic = new p5.AudioIn();
+      fft = new p5.FFT();
+      fft.setInput(mic);
+    }
+
+    function draw() {
+      background(10, 15, 30); 
+      
+      let volume = mic.getLevel(); 
+      let spectrum = fft.analyze(); 
+      let energyHigh = fft.getEnergy("treble"); 
+
+      if (isRecording && volume > 0.01) {
+        let newRipple = {
+          x: width / 2,
+          y: height / 2,
+          radius: map(volume, 0, 0.5, 10, 120), 
+          density: map(energyHigh, 0, 150, 1, 4), 
+          alpha: 255,
+          color: color(0, 255, 230) 
+        };
+        ripples.push(newRipple);
+      }
+
+      // 有機水波紋公式渲染
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        let r = ripples[i];
+        noFill();
+        stroke(red(r.color), green(r.color), blue(r.color), r.alpha);
+        strokeWeight(r.density);
+        
+        // 有機繞圈繪製
+        beginShape();
+        for (let angle = 0; angle < 360; angle += 6) {
+          let radian = radians(angle);
+          let noiseFactor = noise(cos(radian) * 1.5 + 1, sin(radian) * 1.5 + 1, frameCount * 0.02);
+          let offset = map(noiseFactor, 0, 1, -r.density * 6, r.density * 6);
+          let dynamicRadius = r.radius + offset;
+          let x = r.x + dynamicRadius * cos(radian);
+          let y = r.y + dynamicRadius * sin(radian);
+          vertex(x, y);
+        }
+        endShape(CLOSE);
+        
+        r.radius += 2; 
+        r.alpha -= 2.5; 
+        
+        if (r.alpha <= 0) {
+          ripples.splice(i, 1);
+        }
+      }
+    }
+
+    function toggleRecording() {
+      userStartAudio(); 
+      if (!isRecording) {
+        mic.start();
+        isRecording = true;
+        ripples = []; 
+      } else {
+        mic.stop();
+        isRecording = false;
+      }
+    }
+
+    function windowResized() {
+      let container = document.getElementById('canvas-container');
+      resizeCanvas(container.clientWidth, container.clientHeight);
+    }
+
+    // ==========================================
+    // 網頁 UI 互動聯動控制
+    // ==========================================
+    const recordBtn = document.getElementById('record-trigger');
+    const saveBtn = document.getElementById('save-trigger');
+    const overlay = document.getElementById('save-overlay');
+    const genImg = document.getElementById('generated-image');
+
+    recordBtn.addEventListener('click', () => {
+      toggleRecording(); 
+      
+      if (isRecording) {
+        recordBtn.classList.add('recording');
+        saveBtn.style.display = 'none';
+      } else {
+        recordBtn.classList.remove('recording');
+        saveBtn.style.display = 'block'; 
+      }
+    });
+
+    saveBtn.addEventListener('click', () => {
+      const canvas = document.querySelector('canvas');
+      if (canvas) {
+        const imgData = canvas.toDataURL('image/png');
+        genImg.src = imgData;
+        overlay.style.display = 'flex'; 
+      }
+    });
+
+    function closeOverlay() {
+      overlay.style.display = 'none';
+    }
+  </script>
+</body>
+</html>
